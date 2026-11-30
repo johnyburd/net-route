@@ -43,7 +43,7 @@ use std::{
 mod platform_impl;
 use platform_impl::PlatformHandle;
 
-#[cfg(all(target_os = "macos", not(doc)))]
+#[cfg(all(any(target_os = "macos", target_os = "freebsd"), not(doc)))]
 pub use platform_impl::ifname_to_index;
 
 /// Handle that abstracts initialization and cleanup of resources needed to operate on the routing table.
