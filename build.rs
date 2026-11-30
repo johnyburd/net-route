@@ -8,9 +8,7 @@ fn main() {
     }
 }
 
-// Generates bindings from wrapper.h (routing socket + sysctl headers). Works
-// for macOS natively and, with BINDGEN_EXTRA_CLANG_ARGS pointing --target and
-// --sysroot at a FreeBSD base, for FreeBSD cross-builds too.
+// Generates bindings from wrapper.h
 fn build_bindings() {
     use std::env;
     use std::path::PathBuf;
