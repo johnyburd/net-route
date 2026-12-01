@@ -3,12 +3,13 @@ fn main() {
     let docs_builder = std::env::var("DOCS_RS").is_ok();
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
-    if target_os == "macos" && !docs_builder {
-        build_macos();
+    if (target_os == "macos" || target_os == "freebsd") && !docs_builder {
+        build_bindings();
     }
 }
 
-fn build_macos() {
+// Generates bindings from wrapper.h
+fn build_bindings() {
     use std::env;
     use std::path::PathBuf;
     // Tell cargo to look for shared libraries in the specified directory

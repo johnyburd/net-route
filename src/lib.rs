@@ -43,7 +43,7 @@ use std::{
 mod platform_impl;
 use platform_impl::PlatformHandle;
 
-#[cfg(all(target_os = "macos", not(doc)))]
+#[cfg(all(any(target_os = "macos", target_os = "freebsd"), not(doc)))]
 pub use platform_impl::ifname_to_index;
 
 /// Handle that abstracts initialization and cleanup of resources needed to operate on the routing table.
@@ -91,12 +91,12 @@ pub struct Route {
 
     /// The address of the next hop of this route.
     ///
-    /// On macOS, this must be `Some` if ifindex is `None`
+    /// On macOS and FreeBSD, this must be `Some` if ifindex is `None`
     pub gateway: Option<IpAddr>,
 
     /// The index of the local interface through which the next hop of this route may be reached.
     ///
-    /// On macOS, this must be `Some` if gateway is `None`
+    /// On macOS and FreeBSD, this must be `Some` if gateway is `None`
     pub ifindex: Option<u32>,
 
     #[cfg(target_os = "linux")]
