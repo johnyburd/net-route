@@ -181,6 +181,7 @@ fn message_to_route(hdr: &rt_msghdr, msg: &[u8]) -> Option<Route> {
     // The kernel walks them in ascending RTAX order of the bits set in
     // `rtm_addrs`, each padded with sa_size().
     let mut route_addresses = [None; RTAX_MAX as usize];
+    let mut offsets = [0usize; RTAX_MAX as usize];
     let mut cur_pos = 0;
     for (idx, item) in route_addresses
         .iter_mut()
@@ -189,14 +190,18 @@ fn message_to_route(hdr: &rt_msghdr, msg: &[u8]) -> Option<Route> {
     {
         if hdr.rtm_addrs & (1 << idx) != 0 {
             let buf = &msg[cur_pos..];
+            // truncated attribute: stop walking, keep everything parsed so far
+            // (the old code was more lenient than bailing on the whole entry,
+            // and real dumps contain claims that run past the message).
             if buf.len() < mem::size_of::<sockaddr>() {
-                return None;
+                break;
             }
             let sa: &sockaddr = unsafe { &*(buf.as_ptr() as *const sockaddr) };
             if buf.len() < sa.sa_len as usize {
-                return None;
+                break;
             }
             *item = Some(sa);
+            offsets[idx] = cur_pos;
             cur_pos += sa_size(sa.sa_len);
         }
     }
@@ -240,23 +245,36 @@ fn message_to_route(hdr: &rt_msghdr, msg: &[u8]) -> Option<Route> {
             None => prefix = 0,
             // a 0 prefixlen is encoded as having an sa_len of 0
             Some(sa) if sa.sa_len == 0 => prefix = 0,
-            Some(sa) => match destination {
-                IpAddr::V4(_) => {
-                    if (sa.sa_len as usize) < mem::size_of::<sockaddr_in>() {
-                        return None;
+            Some(_) => {
+                // Do NOT require the mask to be a full sockaddr_in/sockaddr_in6.
+                // macOS dumps RTF_CLONING routes (e.g. interface routes the
+                // kernel marks cloning) with a short radix-style mask -
+                // { sa_len ~7, sa_family 0xff, mask bytes } - instead of a
+                // sockaddr_in. The mask's address bytes still begin where a
+                // sockaddr_in's s_addr (offset 4) / sockaddr_in6's sin6_addr
+                // (offset 8) would, so read them positionally out of the raw
+                // message. This reproduces the pre-unification behaviour
+                // (which blind-transmuted) without reading past the buffer:
+                // any mask bytes the old code could see we still honor; bytes
+                // past the message end fall back to the default prefix.
+                let off = match destination {
+                    IpAddr::V4(_) => 4usize,
+                    IpAddr::V6(_) => 8usize,
+                };
+                let start = offsets[RTAX_NETMASK as usize] + off;
+                match destination {
+                    IpAddr::V4(_) if start + 4 <= msg.len() => {
+                        let b: [u8; 4] = msg[start..start + 4].try_into().unwrap();
+                        prefix = u32::from_be_bytes(b).leading_ones() as u8;
                     }
-                    let mask_sa: &sockaddr_in = unsafe { std::mem::transmute(sa) };
-                    prefix = u32::from_be(mask_sa.sin_addr.s_addr).leading_ones() as u8;
-                }
-                IpAddr::V6(_) => {
-                    if (sa.sa_len as usize) < mem::size_of::<sockaddr_in6>() {
-                        return None;
+                    IpAddr::V6(_) if start + 16 <= msg.len() => {
+                        let b: [u8; 16] = msg[start..start + 16].try_into().unwrap();
+                        prefix = u128::from_be_bytes(b).leading_ones() as u8;
                     }
-                    let mask_sa: &sockaddr_in6 = unsafe { std::mem::transmute(sa) };
-                    prefix = u128::from_be_bytes(unsafe { mask_sa.sin6_addr.__u6_addr.__u6_addr8 })
-                        .leading_ones() as u8;
+                    // mask field would run past the message: keep default
+                    _ => {}
                 }
-            },
+            }
         }
     }
 
