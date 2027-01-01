@@ -22,7 +22,7 @@ jobs:
     name: rustfmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: rustfmt
         if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
@@ -36,14 +36,14 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - name: clippy
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Build
+      - name: Test
         if: ${{ !cancelled() }}
-        run: cargo build --locked --verbose --all-targets
+        run: cargo test --locked --verbose
 
   # Semver checks, docs builds and publishing live in release.yml, which is scoped to
   # `main`.

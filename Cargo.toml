@@ -1,6 +1,6 @@
 [package]
 name = "net-route"
-version = "0.4.7"
+version = "0.4.8"
 authors = ["Johnyburd <jonathan@johnyburd.com>"]
 
 edition = "2021"
@@ -35,6 +35,9 @@ tokio = { version = "1", features = [
     "io-util",
     "sync",
     "net",
+    # the BSD routing-socket backend awaits acks via tokio::time::timeout;
+    # without this, builds relying only on normal deps fail with E0433
+    "time",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -66,4 +69,4 @@ windows-sys = { version = "0.61", features = [
 bindgen = "0.72"
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
